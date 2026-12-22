@@ -1,0 +1,59 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Waktu Solat Malaysia</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f3b39"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f3f7f5;--ink:#10302e;--deep:#0f3b39;--gold:#e8b84a;--line:#cfded9;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#081c1b;--ink:#e6f1ee;--line:#1e403d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding-bottom:calc(2rem + env(safe-area-inset-bottom))}
+header{background:var(--deep);color:#fff;text-align:center;padding:calc(1.5rem + env(safe-area-inset-top)) 1rem 2rem;border-radius:0 0 50% 50%/0 0 3rem 3rem}
+h1{font-size:1rem;margin:0;font-weight:500}header p{margin:.25rem 0}
+#cd{font-size:3.2rem;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+section{padding:1rem}select,button{width:100%;font:inherit;padding:.7rem;margin-bottom:.5rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink)}
+ul{list-style:none;padding:0;margin:.5rem 0}li{display:flex;justify-content:space-between;padding:.9rem .75rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+li.next{background:var(--gold);color:#10302e;font-weight:700;border-radius:.5rem}
+</style></head><body><main>
+<header><h1>Waktu Solat Malaysia</h1><p id="date"></p><p id="name">Memuatkan…</p><div id="cd">--:--:--</div></header>
+<section><select id="zone" aria-label="Pilih zon"></select><button id="gps">Guna lokasi saya</button>
+<p id="msg" role="status"></p><ul id="list"></ul><small>Data JAKIM melalui api.waktusolat.app</small></section>
+</main><script>
+const API='https://api.waktusolat.app',TZ='Asia/Kuala_Lumpur';
+const $=id=>document.getElementById(id);
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let zone=get('zone')||'WLY01',times=[],day='',seq=0;
+const ymd=d=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(d);
+const clock=t=>new Intl.DateTimeFormat('ms-MY',{timeZone:TZ,hour:'numeric',minute:'2-digit',hour12:true}).format(t*1000);
+async function json(u,k){try{const r=await fetch(u);if(!r.ok)throw 0;const d=await r.json();set(k,d);return d}catch(e){const c=get(k);if(c)return c;throw e}}
+async function month(z,y,m){const d=await json(`${API}/v2/solat/${z}?year=${y}&month=${m}`,`s-${z}-${y}-${m}`);
+return d.prayers.map(p=>({...p,date:`${y}-${String(m).padStart(2,'0')}-${String(p.day).padStart(2,'0')}`}))}
+async function load(){const n=++seq,today=ymd(new Date());day=today;times=[];$('list').innerHTML='';$('msg').textContent='';
+const [y,m]=today.split('-').map(Number);
+try{let a=await month(zone,y,m);
+if(a.at(-1).date===today){try{a=a.concat(await month(zone,m==12?y+1:y,m%12+1))}catch{}}
+if(n!==seq)return;times=a;tick()}catch{if(n===seq){day='';$('msg').textContent='Gagal memuatkan waktu. Semak internet, kemudian pilih zon semula.';$('name').textContent='';$('cd').textContent='--:--:--'}}}
+let shown='';
+function tick(){const now=Date.now()/1000,today=ymd(new Date());
+if(day&&day!==today)return load();
+const t=times.find(p=>p.date===today);if(!t)return;
+const names={fajr:'Subuh',dhuhr:'Zohor',asr:'Asar',maghrib:'Maghrib',isha:'Isyak'};
+let next;for(const p of times.filter(p=>p.date>=today)){for(const k in names)if(p[k]>now){next={k,p,at:p[k]};break}if(next)break}
+if(next){const s=Math.ceil(next.at-now);$('cd').textContent=[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
+$('name').textContent=(next.k==='dhuhr'&&new Date(next.at*1000).getUTCDay()===5?'Jumaat':names[next.k])+' dalam'}
+$('date').textContent=new Intl.DateTimeFormat('ms-MY',{timeZone:TZ,dateStyle:'full'}).format(new Date());
+const rows=[['Imsak',t.fajr-600],['Subuh',t.fajr,'fajr'],['Syuruk',t.syuruk],['Zohor',t.dhuhr,'dhuhr'],['Asar',t.asr,'asr'],['Maghrib',t.maghrib,'maghrib'],['Isyak',t.isha,'isha']];
+$('list').innerHTML=rows.map(([l,v,k])=>`<li class="${next&&next.p.date===today&&next.k===k?'next':''}"><span>${l}</span><span>${clock(v)}</span></li>`).join('')}
+function pick(z){zone=z;set('zone',z);$('zone').value=z;load()}
+(async()=>{load();try{const z=await json(API+'/zones','zones');const g={};
+z.forEach(x=>(g[x.negeri]??=[]).push(x));
+for(const s in g){const o=document.createElement('optgroup');o.label=s;g[s].forEach(x=>o.append(new Option(`${x.jakimCode} - ${x.daerah}`,x.jakimCode)));$('zone').append(o)}
+$('zone').value=zone}catch{$('zone').append(new Option(zone,zone))}})();
+$('zone').onchange=e=>pick(e.target.value);
+$('gps').onclick=()=>{const fail=()=>$('msg').textContent='Lokasi tidak dapat dikesan. Sila pilih zon secara manual.';
+if(!navigator.geolocation)return fail();
+navigator.geolocation.getCurrentPosition(async({coords:c})=>{try{const r=await fetch(`${API}/v2/solat/gps/${c.latitude}/${c.longitude}`);const d=await r.json();if(!d.zone)throw 0;pick(d.zone)}catch{fail()}},fail,{timeout:10000})};
+setInterval(tick,1000);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
